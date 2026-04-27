@@ -52,9 +52,9 @@ app.add_middleware(
 )
 
 
-# ─────────────────────────────────────────────
+
 # Load Models (startup)
-# ─────────────────────────────────────────────
+
 
 DEVICE = 'mps' if torch.backends.mps.is_available() else 'cpu'
 MODEL_PATH = os.getenv("MODEL_PATH", "sudoku_model.pt")

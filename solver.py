@@ -27,7 +27,7 @@ class SolveStep:
     row:    int
     col:    int
     digit:  int
-    reason: str   # ใช้ให้ LLM เข้าใจ context
+    reason: str  
 
 
 @dataclass

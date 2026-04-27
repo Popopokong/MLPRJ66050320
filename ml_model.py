@@ -1,7 +1,5 @@
 """
 ml_model.py — CNN Sudoku Solver Model
-=======================================
-หัวใจของโปรเจค 🔥
 
 Architecture:
   Input  : (batch, 9, 9, 9)  — one-hot encoded board
@@ -147,9 +145,9 @@ class SudokuNet(nn.Module):
 
 @dataclass
 class TrainConfig:
-    n_train:      int   = 10_000
-    n_val:        int   = 1_000
-    epochs:       int   = 30
+    n_train:      int   = 50_000
+    n_val:        int   = 5_000
+    epochs:       int   = 50
     batch_size:   int   = 256
     lr:           float = 1e-3
     weight_decay: float = 1e-4
@@ -211,7 +209,7 @@ class SudokuTrainer:
         return correct / total, puzzle_correct / n
 
     def fit(self, train_loader: DataLoader, val_loader: DataLoader,
-            epochs: int = 30) -> dict:
+            epochs: int = 50) -> dict:
         header = f"{'Epoch':>6} | {'Loss':>8} | {'Train':>8} | {'Val':>8} | {'PuzzleAcc':>10}"
         print(header)
         print("─" * len(header))
