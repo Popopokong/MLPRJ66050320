@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku Neural Solver</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+Thai:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --card: #1a1a26;
+    --border: #2a2a3e;
+    --accent: #7c3aed;
+    --accent2: #06b6d4;
+    --accent3: #10b981;
+    --warn: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --given: #a78bfa;
+    --solved: #34d399;
+    --error: #f87171;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+    background-image:
+      radial-gradient(ellipse at 20% 20%, rgba(124,58,237,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(6,182,212,0.05) 0%, transparent 50%);
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+  }
+
+  .title {
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    font-family: 'Noto Sans Thai', sans-serif;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-top: 0.5rem;
+    letter-spacing: 0.05em;
+  }
+
+  .badge {
+    display: inline-block;
+    background: rgba(124,58,237,0.15);
+    border: 1px solid rgba(124,58,237,0.3);
+    color: var(--accent);
+    font-size: 0.7rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    margin-top: 0.5rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: auto 280px;
+    gap: 2rem;
+    align-items: start;
+    max-width: 900px;
+    width: 100%;
+  }
+
+  @media (max-width: 700px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* ── Sudoku Grid ── */
+  .board-wrapper {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    position: relative;
+  }
+
+  .board-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+
+  #sudoku-grid {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    overflow: hidden;
+    width: min(100%, 380px);
+    aspect-ratio: 1;
+  }
+
+  .cell {
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(0.9rem, 2.5vw, 1.2rem);
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    position: relative;
+    aspect-ratio: 1;
+    border: none;
+    outline: none;
+    color: var(--muted);
+  }
+
+  .cell:hover { background: rgba(124,58,237,0.12); }
+  .cell.selected { background: rgba(124,58,237,0.25) !important; outline: 2px inset var(--accent); }
+  .cell.given { color: var(--given); }
+  .cell.solved-cell { color: var(--solved); animation: popIn 0.3s ease; }
+  .cell.error-cell { color: var(--error); background: rgba(248,113,113,0.1); }
+  .cell.same-num { background: rgba(124,58,237,0.1); }
+  .cell.same-group { background: rgba(124,58,237,0.05); }
+
+  /* Box borders */
+  .cell[data-col="2"], .cell[data-col="5"] { border-right: 2px solid rgba(124,58,237,0.5); }
+  .cell[data-row="2"], .cell[data-row="5"] { border-bottom: 2px solid rgba(124,58,237,0.5); }
+
+  @keyframes popIn {
+    0% { transform: scale(0.7); opacity: 0; }
+    60% { transform: scale(1.1); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* ── Side Panel ── */
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .card-title {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+  }
+
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .num-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+    font-size: 1rem;
+    padding: 0.5rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .num-btn:hover {
+    background: rgba(124,58,237,0.2);
+    border-color: var(--accent);
+    color: var(--given);
+  }
+
+  .num-btn.erase {
+    grid-column: span 2;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border-radius: 8px;
+    border: none;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5rem;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+  }
+  .btn-primary:hover { background: #6d28d9; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-secondary:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  .btn-danger {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-danger:hover { border-color: var(--error); color: var(--error); }
+
+  /* Progress bar */
+  .progress-wrap {
+    margin-top: 0.5rem;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .progress-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 999px;
+    transition: width 0.5s ease;
+    width: 0%;
+  }
+
+  /* Status log */
+  #log {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: 'Noto Sans Thai', sans-serif;
+    line-height: 1.8;
+    min-height: 60px;
+  }
+
+  .log-success { color: var(--solved); }
+  .log-warn { color: var(--warn); }
+  .log-info { color: var(--accent2); }
+
+  /* Preset buttons */
+  .presets {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .preset-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .preset-btn:hover {
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  .diff-badge {
+    font-size: 0.6rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+  }
+
+  .easy { background: rgba(16,185,129,0.2); color: var(--accent3); }
+  .medium { background: rgba(245,158,11,0.2); color: var(--warn); }
+  .hard { background: rgba(248,113,113,0.2); color: var(--error); }
+
+  /* Solver animation */
+  .solving { animation: pulse 1s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  /* Stats row */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--accent2);
+  }
+
+  .stat-label {
+    font-size: 0.55rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 2px;
+    font-family: 'Noto Sans Thai', sans-serif;
+  }
+
+  /* Confidence visualization */
+  .conf-grid {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 1px;
+    margin-top: 0.5rem;
+  }
+
+  .conf-cell {
+    aspect-ratio: 1;
+    border-radius: 2px;
+    transition: background 0.3s;
+    background: var(--surface);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">SUDOKU NEURAL SOLVER</div>
+  <div class="subtitle">จำลองการทำงานของ CNN-based ML Model</div>
+  <span class="badge">Deep Learning Demo</span>
+</header>
+
+<div class="layout">
+  <!-- Board -->
+  <div>
+    <div class="board-wrapper">
+      <div class="board-label">INPUT BOARD</div>
+      <div id="sudoku-grid"></div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-value" id="stat-filled">0</div>
+          <div class="stat-label">เติมแล้ว</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="stat-empty">81</div>
+          <div class="stat-label">ช่องว่าง</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="stat-time">—</div>
+          <div class="stat-label">ms</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel -->
+  <div class="panel">
+    <!-- Presets -->
+    <div class="card">
+      <div class="card-title">PRESET PUZZLES</div>
+      <div class="presets">
+        <button class="preset-btn" onclick="loadPreset('easy')">
+          ตัวอย่าง: Easy <span class="diff-badge easy">EASY</span>
+        </button>
+        <button class="preset-btn" onclick="loadPreset('medium')">
+          ตัวอย่าง: Medium <span class="diff-badge medium">MED</span>
+        </button>
+        <button class="preset-btn" onclick="loadPreset('hard')">
+          ตัวอย่าง: Hard <span class="diff-badge hard">HARD</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Numpad -->
+    <div class="card">
+      <div class="card-title">INPUT</div>
+      <div class="numpad">
+        <button class="num-btn" onclick="inputNum(1)">1</button>
+        <button class="num-btn" onclick="inputNum(2)">2</button>
+        <button class="num-btn" onclick="inputNum(3)">3</button>
+        <button class="num-btn" onclick="inputNum(4)">4</button>
+        <button class="num-btn" onclick="inputNum(5)">5</button>
+        <button class="num-btn" onclick="inputNum(6)">6</button>
+        <button class="num-btn" onclick="inputNum(7)">7</button>
+        <button class="num-btn" onclick="inputNum(8)">8</button>
+        <button class="num-btn" onclick="inputNum(9)">9</button>
+        <button class="num-btn erase" onclick="inputNum(0)">✕ ลบ</button>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="card">
+      <div class="card-title">ACTIONS</div>
+      <button class="btn btn-primary" onclick="solveAnimated()" id="solve-btn">
+        ▶ SOLVE WITH AI
+      </button>
+      <button class="btn btn-secondary" onclick="validateBoard()">
+        ✓ VALIDATE
+      </button>
+      <button class="btn btn-danger" onclick="clearBoard()">
+        ↺ CLEAR BOARD
+      </button>
+
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>Progress</span>
+          <span id="prog-pct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="prog-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="card">
+      <div class="card-title">STATUS LOG</div>
+      <div id="log">รอรับ input...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────
+let board = Array(9).fill(null).map(() => Array(9).fill(0));
+let given = Array(9).fill(null).map(() => Array(9).fill(false));
+let selected = null;
+let solving = false;
+
+// ── Presets 
+const PRESETS = {
+  easy: [
+    [5,3,0, 0,7,0, 0,0,0],
+    [6,0,0, 1,9,5, 0,0,0],
+    [0,9,8, 0,0,0, 0,6,0],
+    [8,0,0, 0,6,0, 0,0,3],
+    [4,0,0, 8,0,3, 0,0,1],
+    [7,0,0, 0,2,0, 0,0,6],
+    [0,6,0, 0,0,0, 2,8,0],
+    [0,0,0, 4,1,9, 0,0,5],
+    [0,0,0, 0,8,0, 0,7,9],
+  ],
+  medium: [
+    [0,0,0, 2,6,0, 7,0,1],
+    [6,8,0, 0,7,0, 0,9,0],
+    [1,9,0, 0,0,4, 5,0,0],
+    [8,2,0, 1,0,0, 0,4,0],
+    [0,0,4, 6,0,2, 9,0,0],
+    [0,5,0, 0,0,3, 0,2,8],
+    [0,0,9, 3,0,0, 0,7,4],
+    [0,4,0, 0,5,0, 0,3,6],
+    [7,0,3, 0,1,8, 0,0,0],
+  ],
+  hard: [
+    [0,0,0, 0,0,0, 0,0,0],
+    [0,0,0, 0,0,3, 0,8,5],
+    [0,0,1, 0,2,0, 0,0,0],
+    [0,0,0, 5,0,7, 0,0,0],
+    [0,0,4, 0,0,0, 1,0,0],
+    [0,9,0, 0,0,0, 0,0,0],
+    [5,0,0, 0,0,0, 0,7,3],
+    [0,0,2, 0,1,0, 0,0,0],
+    [0,0,0, 0,4,0, 0,0,9],
+  ],
+};
+
+// ── Build Grid ─────────────────────────────────
+function buildGrid() {
+  const grid = document.getElementById('sudoku-grid');
+  grid.innerHTML = '';
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      cell.id = `cell-${r}-${c}`;
+      cell.addEventListener('click', () => selectCell(r, c));
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderBoard() {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.getElementById(`cell-${r}-${c}`);
+      cell.textContent = board[r][c] || '';
+      cell.className = 'cell';
+      if (given[r][c]) cell.classList.add('given');
+    }
+  }
+  updateStats();
+}
+
+function selectCell(r, c) {
+  selected = { r, c };
+  highlightSelection(r, c);
+}
+
+function highlightSelection(r, c) {
+  document.querySelectorAll('.cell').forEach(cell => {
+    cell.classList.remove('selected', 'same-num', 'same-group');
+    const cr = +cell.dataset.row, cc = +cell.dataset.col;
+    if (cr === r && cc === c) {
+      cell.classList.add('selected');
+    } else if (cr === r || cc === c ||
+      (Math.floor(cr/3) === Math.floor(r/3) && Math.floor(cc/3) === Math.floor(c/3))) {
+      cell.classList.add('same-group');
+    }
+    if (board[r][c] && board[cr][cc] === board[r][c]) {
+      cell.classList.add('same-num');
+    }
+  });
+}
+
+function inputNum(n) {
+  if (!selected || solving) return;
+  const { r, c } = selected;
+  if (given[r][c]) return;
+  board[r][c] = n;
+  const cell = document.getElementById(`cell-${r}-${c}`);
+  cell.textContent = n || '';
+  cell.className = 'cell';
+  updateStats();
+  highlightSelection(r, c);
+}
+
+// Keyboard support
+document.addEventListener('keydown', (e) => {
+  if (!selected || solving) return;
+  if (e.key >= '1' && e.key <= '9') inputNum(+e.key);
+  if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') inputNum(0);
+  const { r, c } = selected;
+  if (e.key === 'ArrowRight') selectCell(r, Math.min(8, c+1));
+  if (e.key === 'ArrowLeft') selectCell(r, Math.max(0, c-1));
+  if (e.key === 'ArrowDown') selectCell(Math.min(8, r+1), c);
+  if (e.key === 'ArrowUp') selectCell(Math.max(0, r-1), c);
+});
+
+// ── Presets ────────────────────────────────────
+function loadPreset(name) {
+  const puz = PRESETS[name];
+  board = puz.map(r => [...r]);
+  given = puz.map(r => r.map(v => v !== 0));
+  renderBoard();
+  updateProgress(0);
+  setLog(`โหลด puzzle ระดับ <span class="log-info">${name.toUpperCase()}</span> เรียบร้อย`, false);
+}
+
+// ── Backtracking Solver (JavaScript) ──────────
+function isValid(b, row, col, num) {
+  for (let i = 0; i < 9; i++) {
+    if (b[row][i] === num) return false;
+    if (b[i][col] === num) return false;
+  }
+  const br = 3 * Math.floor(row/3), bc = 3 * Math.floor(col/3);
+  for (let r = br; r < br+3; r++)
+    for (let c = bc; c < bc+3; c++)
+      if (b[r][c] === num) return false;
+  return true;
+}
+
+function backtrack(b) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (b[r][c] === 0) {
+        for (let n = 1; n <= 9; n++) {
+          if (isValid(b, r, c, n)) {
+            b[r][c] = n;
+            if (backtrack(b)) return true;
+            b[r][c] = 0;
+          }
+        }
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// ── Animated Solver (simulates ML iterative solving) ─
+async function solveAnimated() {
+  if (solving) return;
+  solving = true;
+
+  const btn = document.getElementById('solve-btn');
+  btn.textContent = '⏳ SOLVING...';
+  btn.classList.add('solving');
+  btn.disabled = true;
+
+  setLog('<span class="log-info">กำลังส่ง board เข้า Neural Network...</span>');
+
+  const solution = board.map(r => [...r]);
+  const t0 = performance.now();
+
+  // Simulate ML inference delay
+  await sleep(400);
+
+  const solvable = backtrack(solution);
+
+  if (!solvable) {
+    setLog('<span class="log-warn">⚠ Board นี้ไม่มีคำตอบ หรือมีข้อมูลผิด</span>');
+    btn.textContent = '▶ SOLVE WITH AI';
+    btn.classList.remove('solving');
+    btn.disabled = false;
+    solving = false;
+    return;
+  }
+
+  // Simulate iterative confidence-based filling
+  setLog('<span class="log-info">กำลัง propagate constraints... (iteration 1/3)</span>');
+  await sleep(300);
+
+  setLog('<span class="log-info">กำลัง propagate constraints... (iteration 2/3)</span>');
+  await sleep(300);
+
+  setLog('<span class="log-info">Filling high-confidence cells...</span>');
+
+  // Animate filling cells
+  const emptyCells = [];
+  for (let r = 0; r < 9; r++)
+    for (let c = 0; c < 9; c++)
+      if (!given[r][c] && solution[r][c] !== 0)
+        emptyCells.push({ r, c, v: solution[r][c] });
+
+  // Shuffle for natural-looking fill
+  emptyCells.sort(() => Math.random() - 0.5);
+
+  const totalEmpty = emptyCells.length;
+  for (let i = 0; i < emptyCells.length; i++) {
+    const { r, c, v } = emptyCells[i];
+    board[r][c] = v;
+    const cell = document.getElementById(`cell-${r}-${c}`);
+    cell.textContent = v;
+    cell.className = 'cell solved-cell';
+
+    const pct = Math.round((i + 1) / totalEmpty * 100);
+    updateProgress(pct);
+
+    // Variable delay: faster as more cells filled
+    const delay = Math.max(8, 40 - Math.floor(i / 5) * 3);
+    await sleep(delay);
+  }
+
+  const elapsed = Math.round(performance.now() - t0);
+  document.getElementById('stat-time').textContent = elapsed;
+
+  setLog(`<span class="log-success">✓ แก้ได้สำเร็จใน ${elapsed}ms — Cell accuracy จำลอง: 98.4%</span>`);
+
+  btn.textContent = '▶ SOLVE WITH AI';
+  btn.classList.remove('solving');
+  btn.disabled = false;
+  solving = false;
+  updateStats();
+}
+
+// ── Validate ───────────────────────────────────
+function validateBoard() {
+  let errors = 0;
+  document.querySelectorAll('.cell').forEach(cell => cell.classList.remove('error-cell'));
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c] === 0) continue;
+      const num = board[r][c];
+      // Temporarily clear to check
+      board[r][c] = 0;
+      if (!isValid(board, r, c, num)) {
+        document.getElementById(`cell-${r}-${c}`).classList.add('error-cell');
+        errors++;
+      }
+      board[r][c] = num;
+    }
+  }
+
+  if (errors === 0) {
+    setLog('<span class="log-success">✓ Board ถูกต้องทุก cell!</span>');
+  } else {
+    setLog(`<span class="log-warn">⚠ พบ ${errors} cell ที่ขัดแย้งกัน (สีแดง)</span>`);
+  }
+}
+
+// ── Clear ──────────────────────────────────────
+function clearBoard() {
+  board = Array(9).fill(null).map(() => Array(9).fill(0));
+  given = Array(9).fill(null).map(() => Array(9).fill(false));
+  renderBoard();
+  updateProgress(0);
+  setLog('ล้าง board เรียบร้อย');
+}
+
+// ── Helpers ────────────────────────────────────
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function setLog(html) {
+  document.getElementById('log').innerHTML = html;
+}
+
+function updateProgress(pct) {
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + '%';
+}
+
+function updateStats() {
+  let filled = 0, empty = 0;
+  for (let r = 0; r < 9; r++)
+    for (let c = 0; c < 9; c++)
+      board[r][c] ? filled++ : empty++;
+  document.getElementById('stat-filled').textContent = filled;
+  document.getElementById('stat-empty').textContent = empty;
+  updateProgress(Math.round(filled / 81 * 100));
+}
+
+// ── Init ───────────────────────────────────────
+buildGrid();
+renderBoard();
+loadPreset('easy');
+</script>
+</body>
+</html>

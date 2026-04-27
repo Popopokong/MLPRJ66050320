@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sudoku AI Coach</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+Thai:wght@300;400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="title">SUDOKU AI COACH</div>
+  <div class="subtitle">CNN Model + LLM Explainer — ผู้ช่วยคิด ไม่ใช่แค่แก้โจทย์</div>
+  <span class="badge">Deep Learning + Gemini</span>
+  <span class="api-status" id="api-status">⏳ connecting...</span>
+</header>
+
+<div class="layout">
+  <!-- Left: Board + AI Coach + Hint History -->
+  <div class="board-col">
+    <div class="board-wrapper">
+      <div class="board-label">INPUT BOARD</div>
+      <div id="sudoku-grid"></div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-value" id="stat-filled">0</div>
+          <div class="stat-label">เติมแล้ว</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="stat-empty">81</div>
+          <div class="stat-label">ช่องว่าง</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="stat-time">—</div>
+          <div class="stat-label">ms</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Coach -->
+    <div class="card" id="hint-card" style="display:none">
+      <div class="card-title">AI COACH 🤖</div>
+      <div class="hint-header">
+        <span class="hint-digit" id="hint-digit-badge">—</span>
+        <span class="technique-badge" id="hint-technique-badge">—</span>
+      </div>
+      <div class="hint-short" id="hint-short"></div>
+      <div class="hint-long" id="hint-long"></div>
+      <div class="conf-bar-wrap">
+        <span class="conf-label">Confidence</span>
+        <div class="conf-bar"><div class="conf-fill" id="conf-fill"></div></div>
+        <span class="conf-pct" id="conf-pct">—</span>
+      </div>
+    </div>
+
+    <!-- Hint History -->
+    <div class="card" id="history-card" style="display:none">
+      <div class="card-title-row">
+        <span class="card-title">HINT HISTORY 📋</span>
+        <button class="clear-history-btn" onclick="clearHistory()">ล้าง</button>
+      </div>
+      <div id="hint-history-list"></div>
+    </div>
+    <!-- Walkthrough Panel — ใต้ตาราง -->
+    <div class="card" id="walkthrough-card" style="display:none">
+      <div class="card-title">🎓 STEP-BY-STEP MODE</div>
+      <div class="walk-status">
+        <span id="walk-step-num">Step 0</span>
+        <span id="walk-total"> / 0 steps</span>
+      </div>
+      <div class="walk-explanation" id="walk-explanation">กำลังโหลด...</div>
+      <div class="walk-controls">
+        <button class="walk-btn" id="walk-prev" onclick="walkPrev()" disabled>◀ ก่อนหน้า</button>
+        <button class="walk-btn walk-btn-next" id="walk-next" onclick="walkNext()">ถัดไป ▶</button>
+      </div>
+      <button class="btn btn-danger" onclick="stopWalkthrough()" style="margin-top:0.5rem">✕ ออกจาก Teach Me</button>
+    </div>
+  </div>
+
+  <!-- Right: Controls -->
+  <div class="panel">
+    <!-- Presets -->
+    <div class="card">
+      <div class="card-title">PRESET PUZZLES</div>
+      <div class="presets">
+        <button class="preset-btn" id="btn-easy"   onclick="loadPreset('easy')">🟢 Easy <span class="diff-badge easy">EASY</span></button>
+        <button class="preset-btn" id="btn-medium" onclick="loadPreset('medium')">🟡 Medium <span class="diff-badge medium">MED</span></button>
+        <button class="preset-btn" id="btn-hard"   onclick="loadPreset('hard')">🔴 Hard <span class="diff-badge hard">HARD</span></button>
+      </div>
+    </div>
+
+    <!-- Numpad -->
+    <div class="card">
+      <div class="card-title">INPUT</div>
+      <div class="numpad">
+        <button class="num-btn" onclick="inputNum(1)">1</button>
+        <button class="num-btn" onclick="inputNum(2)">2</button>
+        <button class="num-btn" onclick="inputNum(3)">3</button>
+        <button class="num-btn" onclick="inputNum(4)">4</button>
+        <button class="num-btn" onclick="inputNum(5)">5</button>
+        <button class="num-btn" onclick="inputNum(6)">6</button>
+        <button class="num-btn" onclick="inputNum(7)">7</button>
+        <button class="num-btn" onclick="inputNum(8)">8</button>
+        <button class="num-btn" onclick="inputNum(9)">9</button>
+        <button class="num-btn erase" onclick="inputNum(0)">✕ ลบ</button>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="card">
+      <div class="card-title">ACTIONS</div>
+      <button class="btn btn-hint"      onclick="getHint()"       id="hint-btn">💡 GET HINT (AI)</button>
+      <button class="btn btn-walkthrough" onclick="startWalkthrough()" id="walk-btn">🎓 TEACH ME (Step-by-step)</button>
+      <button class="btn btn-primary"   onclick="solveBoard()"    id="solve-btn">▶ SOLVE WITH AI</button>
+      <button class="btn btn-secondary" onclick="validateBoard()">✓ VALIDATE</button>
+      <button class="btn btn-danger"    onclick="clearBoard()">↺ CLEAR BOARD</button>
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>Progress</span>
+          <span id="prog-pct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="prog-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="card">
+      <div class="card-title">STATUS LOG</div>
+      <div id="log">รอรับ input...</div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

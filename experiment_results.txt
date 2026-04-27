@@ -1,0 +1,25 @@
+=======================================================
+  EXPERIMENT SUMMARY REPORT
+=======================================================
+
+1. DATA SPLIT
+   Train : 3,500
+   Val   : 750
+   Test  : 750
+
+2. BASELINE COMPARISON (Test Cell Accuracy)
+   Random  : 47.55%
+   MLP     : 39.78%
+   CNN     : 58.35%
+
+3. BEST HYPERPARAMETERS
+   Number of Residual Blocks     : 8 (59.16%)
+   Learning Rate                 : 0.01 (60.34%)
+   Batch Size                    : 64 (59.79%)
+
+4. REGULARIZATION (Test Accuracy)
+   No Regularization        : 55.16%
+   BatchNorm (Ours)         : 58.78%
+   BatchNorm+Dropout        : 55.94%
+
+=======================================================
